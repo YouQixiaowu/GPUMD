@@ -1,8 +1,8 @@
 """Consistency checks for nep.in and existing nep.txt/nep.restart files.
 
 Prediction and import_q_scaler validate the metadata in nep.txt. Ordinary training, including
-resume, ignores nep.txt. The new restart format validates energy-reference and parameter counts;
-it does not store model hyperparameters. Tests cover NEP with and without ZBL, both qNEP charge
+resume, ignores nep.txt. The restart format validates energy-reference and parameter counts
+and the cutoff order when recorded. Tests cover NEP with and without ZBL, both qNEP charge
 modes, and tensor models.
 """
 import math

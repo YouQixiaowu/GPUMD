@@ -14,4 +14,11 @@ The file uses the `NEP restart format
 
 Remove this file to start a new training run rather than resuming.
 
+For :ref:`smooth_cutoff <kw_smooth_cutoff>` orders 2 to 4, the checkpoint records the order.
+When resuming ordinary training, you can omit the keyword in ``nep.in`` to inherit the recorded order.
+A conflicting order stops training before the checkpoint is overwritten.
+Order 1 keeps the original file layout.
+If the checkpoint has no order record, ordinary training prints a warning and uses the setting in ``nep.in`` (default 1).
+Check the original training input, since older checkpoints may also lack this record for higher orders.
+
 For spin models, keep the matching :ref:`nep.txt <nep_txt>` alongside ``nep.restart``.

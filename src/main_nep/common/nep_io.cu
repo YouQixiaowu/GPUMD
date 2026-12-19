@@ -17,6 +17,7 @@
 Major contributors:
   Zheyong Fan: Initial implementation.
   Paul Erhart: Model-file consistency checks.
+  YouQi: Preserve the cutoff order when restarting training.
 ------------------------------------------------------------------------------*/
 
 #include "nep_elements.cuh"
@@ -25,6 +26,7 @@ Major contributors:
 #include "utilities/error.cuh"
 #include "utilities/gpu_macro.cuh"
 #include "utilities/nep_io/nep_model_file.cuh"
+#include "utilities/read_file.cuh"
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -92,6 +94,27 @@ static float read_nep_restart_value(std::istream& input, const std::string& file
   return value;
 }
 
+// Consume the header up to the energy_reference count. Older files and default
+// checkpoints have no recorded order, so they cannot be checked for a mismatch.
+static int read_restart_cutoff(std::istream& input, const std::string& filename)
+{
+  std::string token;
+  if (!(input >> token) || token != "nep_restart") {
+    PRINT_INPUT_ERROR((filename + ": expected 'nep_restart'.").c_str());
+  }
+  int order = 0;
+  if (input >> token && token == "smooth_cutoff") {
+    if (!(input >> token) || !is_valid_int(token, &order) || order < 1 || order > 4) {
+      PRINT_INPUT_ERROR((filename + ": invalid smooth_cutoff, expected 1 to 4.").c_str());
+    }
+    input >> token;
+  }
+  if (!input || token != "energy_reference") {
+    PRINT_INPUT_ERROR((filename + ": expected 'energy_reference'.").c_str());
+  }
+  return order;
+}
+
 static void read_nep_restart_file(
   const std::string& filename,
   const NEP_Parameters& para,
@@ -105,14 +128,18 @@ static void read_nep_restart_file(
   if (!input.is_open()) {
     PRINT_INPUT_ERROR(("Failed to open " + filename + ".").c_str());
   }
-  std::string token;
-  if (!(input >> token) || token != "nep_restart") {
-    PRINT_INPUT_ERROR((filename + ": expected 'nep_restart'.").c_str());
+  const int order = read_restart_cutoff(input, filename);
+  if (order && order != para.smooth_cutoff) {
+    PRINT_INPUT_ERROR((filename + ": smooth_cutoff " + std::to_string(order) +
+                       " does not match smooth_cutoff " + std::to_string(para.smooth_cutoff) +
+                       " in nep.in.")
+                        .c_str());
   }
+  std::string token;
   int count;
   const int num_references =
     para.model_name == "nep_dipole" || para.model_name == "nep_polarizability" ? 0 : num_types;
-  if (!(input >> token >> count) || token != "energy_reference" || count != num_references) {
+  if (!(input >> count) || count != num_references) {
     PRINT_INPUT_ERROR((filename + ": invalid energy_reference count.").c_str());
   }
   std::vector<double> parsed_reference(count);
@@ -281,7 +308,11 @@ void write_nep_restart(
   const std::vector<float>& sigma)
 {
   FILE* file = my_fopen(filename, "w");
-  fprintf(file, "nep_restart\nenergy_reference %d", int(para.energy_reference.size()));
+  fprintf(file, "nep_restart\n");
+  if (para.smooth_cutoff > 1) {
+    fprintf(file, "smooth_cutoff %d\n", para.smooth_cutoff);
+  }
+  fprintf(file, "energy_reference %d", int(para.energy_reference.size()));
   for (double value : para.energy_reference) {
     fprintf(file, " %.17g", value);
   }
@@ -676,10 +707,24 @@ void check_existing_nep_model(NEP_Parameters& para)
     check_nep_file(para, para.fine_tune_nep_txt, true);
     return;
   }
+  // Resolve the order before comparing the model used to import the scaler.
+  std::ifstream restart("nep.restart");
+  if (restart.is_open()) {
+    const int order = read_restart_cutoff(restart, "nep.restart");
+    if (!order) {
+      printf(
+        "Warning: nep.restart does not record smooth_cutoff. Using %d; "
+        "check the original nep.in.\n",
+        para.smooth_cutoff);
+    } else if (!para.is_smooth_cutoff_set) {
+      para.smooth_cutoff = order;
+      printf("Inherited smooth_cutoff = %d from nep.restart.\n", order);
+    }
+  }
   if (para.import_q_scaler) {
     check_nep_file(para, "nep.txt", false);
   }
-  if (does_file_exist("nep.restart")) {
+  if (restart.is_open()) {
     read_nep_restart_file("nep.restart", para, para.num_types, para.energy_reference);
   }
 }

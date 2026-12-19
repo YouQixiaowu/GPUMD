@@ -654,6 +654,7 @@ The restart stores elemental energy references and the SNES mean (`mu`) and stan
 
 ```text
 nep_restart
+[smooth_cutoff <order>]
 energy_reference <num_references> <E1> <E2> ...
 parameters <N>
 <mu_1> <sigma_1>
@@ -663,6 +664,8 @@ parameters <N>
 ```
 
 Read these records in the order shown. Unlike `nep.txt`, the restart has no `format_version` field or `@` block markers, and its `energy_reference` record includes a count.
+
+The brackets denote an optional record. The writer includes `smooth_cutoff` (Section 3.3.1) for orders 2 through 4, which require a reader supporting this record. The default order 1 retains the original file layout. Older files may omit this record for any order, so a missing record cannot establish the order used in training.
 
 `num_references` is `T` for energy models. Dipole and polarizability models use `energy_reference 0`, with no reference values.
 
