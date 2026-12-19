@@ -16,9 +16,11 @@
 /*----------------------------------------------------------------------------80
 Major contributors:
   Chengbing Chen: Initial implementation.
+  YouQi: Validate radial neighbor coverage for ZBL.
 ------------------------------------------------------------------------------*/
 
 #include "nep_file.cuh"
+#include "nep_model_file.cuh"
 #include "nep_spin_model_file.cuh"
 #include "utilities/nep_spin/spin_layout.cuh"
 #include <algorithm>
@@ -253,6 +255,16 @@ bool NEP_Spin_Model_File::read(std::istream& input, std::string& error)
       if (typewise_cutoff_zbl_factor < 0.5f)
         return fail(error, "typewise ZBL cutoff factor must be at least 0.5.");
     }
+    // Spin MD traverses radial neighbors for ZBL, unlike ordinary NEP.
+    const auto problem = nep_zbl_cutoff_error(
+      elements,
+      std::vector<float>(types, rc_radial),
+      zbl_rc_outer,
+      use_typewise_cutoff_zbl ? typewise_cutoff_zbl_factor : 0.0f,
+      nullptr,
+      "radial");
+    if (!problem.empty())
+      return fail(error, problem);
   }
   int angular_channels = l_max[0] + (l_max[1] != 0);
   for (int i = 2; i < 7; ++i)

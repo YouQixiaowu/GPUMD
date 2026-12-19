@@ -34,7 +34,8 @@ ZBL contributes to energy, force, and virial, but not magnetic force or torque.
 Permissible values are 1 Å :math:`\leq r_\mathrm{c}^\mathrm{ZBL-outer} \leq` 4 Å.
 
 Only ordinary NEP (``model nep``, including its default selection) supports
-flexible ZBL parameters. To use them, enable this keyword
+flexible ZBL parameters. Training and prediction support at most 10 elements
+with flexible ZBL. To use it, enable this keyword
 and provide a ``zbl.in`` file in the working directory; the ``<cutoff>``
 parameter is still needed but will not be used. Other models reject flexible
 ZBL. Without this keyword, a ``zbl.in`` file is ignored. In prediction mode,
@@ -59,4 +60,17 @@ Examples
 Notes
 -----
 
-None.
+The neighbor list must cover the effective outer ZBL cutoff for every element
+pair. Training and prediction use the :ref:`angular cutoff <kw_cutoff>`, as do
+ordinary NEP simulations and analytic Hessians. NEP-spin simulations use the
+radial cutoff instead. With species-specific cutoffs, the pair cutoff is the
+mean of the two species' cutoffs.
+
+For :ref:`typewise ZBL <kw_use_typewise_cutoff_zbl>`, the check uses the
+outer cutoff after applying the covalent-radius limit. For flexible ZBL it
+uses the outer cutoff in each pair's parameter record.
+
+For example, ``cutoff 6 3`` with a fixed ``zbl 4`` would omit ZBL interactions
+between 3 and 4 Å. The program rejects this combination. Choose compatible
+cutoffs before training, for example ``cutoff 6 4`` with ``zbl 4``. Changing
+the descriptor cutoffs in an already trained model changes its predictions.

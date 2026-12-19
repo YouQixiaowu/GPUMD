@@ -16,13 +16,16 @@
 /*----------------------------------------------------------------------------80
 Major contributors:
   Zheyong Fan: Initial implementation.
+  YouQi: Validate the pairwise range of the ZBL neighbor list.
 ------------------------------------------------------------------------------*/
 
 #include "nep_file.cuh"
 #include "nep_model_file.cuh"
 #include "utilities/nep_utilities.cuh"
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <sstream>
 #include <utility>
 
 bool NEP_Model_File::fail(std::string& error, const std::string& message, std::size_t line)
@@ -316,6 +319,51 @@ bool NEP_Model_File::read_parameters(
          read_block(document, "q_scaler", layout.dim, q_scaler, blocks, error);
 }
 
+std::string nep_zbl_cutoff_error(
+  const std::vector<std::string>& elements,
+  const std::vector<float>& cutoffs,
+  float outer,
+  float typewise_factor,
+  const std::vector<float>* flexible,
+  const char* list_name)
+{
+  const auto count = elements.size();
+  if (cutoffs.size() < count || (flexible && flexible->size() < 10 * count * (count + 1) / 2)) {
+    return "Incomplete cutoff data for ZBL.";
+  }
+  std::vector<float> radii;
+  if (!flexible && typewise_factor > 0.0f) {
+    for (const auto& symbol : elements) {
+      const int number = NEP_File::atomic_number(symbol);
+      if (!number) {
+        return "Unknown element for ZBL: " + symbol;
+      }
+      radii.push_back(NEP_COVALENT_RADIUS_HOST[number - 1]);
+    }
+  }
+  // Flexible parameters are stored in upper triangular order, ten numbers per pair.
+  size_t pair = 0;
+  for (size_t i = 0; i < count; ++i) {
+    for (size_t j = i; j < count; ++j, ++pair) {
+      const float limit = (cutoffs[i] + cutoffs[j]) * 0.5f;
+      float effective = outer;
+      if (flexible) {
+        effective = (*flexible)[10 * pair + 1];
+      } else if (!radii.empty()) {
+        effective = std::min(outer, (radii[i] + radii[j]) * typewise_factor);
+      }
+      if (effective > limit) {
+        std::ostringstream message;
+        message.precision(9);
+        message << "ZBL outer cutoff (" << effective << " A) exceeds the " << list_name
+                << " cutoff (" << limit << " A) for " << elements[i] << "-" << elements[j] << ".";
+        return message.str();
+      }
+    }
+  }
+  return {};
+}
+
 bool NEP_Model_File::validate_md(std::string& error) const
 {
   error.clear();
@@ -329,7 +377,16 @@ bool NEP_Model_File::validate_md(std::string& error) const
     error = "Invalid neighbor capacities for native MD.";
     return false;
   }
-  return true;
+  if (enable_zbl) {
+    error = nep_zbl_cutoff_error(
+      elements,
+      rc_angular,
+      zbl_rc_outer,
+      use_typewise_cutoff_zbl ? typewise_cutoff_zbl_factor : 0.0f,
+      flexible_zbl ? &zbl_parameters : nullptr,
+      "angular");
+  }
+  return error.empty();
 }
 
 bool NEP_Model_File::read(std::istream& input, std::string& error)

@@ -42,6 +42,7 @@ public:
   const Block* find_block(const std::string& name) const;
 
   static bool is_nep_header(const std::string& token);
+  static int atomic_number(const std::string& token);
   // Query the model kind without reading parameter values; this does not validate the model.
   static bool read_model_name(std::istream& input, std::string& name, std::string& error);
   static bool parse_size(const std::string& token, std::size_t& value);

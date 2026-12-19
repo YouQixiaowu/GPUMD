@@ -20,6 +20,7 @@ Major contributors:
   Benrui Tang: Neural-network implementation.
   Zaixu Duan: Additional four-body NEP descriptors.
   Paul Erhart: Training on energy differences and combinations.
+  YouQi: Check ZBL neighbor coverage before training and prediction.
 ------------------------------------------------------------------------------*/
 
 #include "nep_elements.cuh"
@@ -28,6 +29,7 @@ Major contributors:
 #include "utilities/common.cuh"
 #include "utilities/error.cuh"
 #include "utilities/gpu_macro.cuh"
+#include "utilities/nep_io/nep_model_file.cuh"
 #include "utilities/read_file.cuh"
 #include <algorithm>
 #include <cfloat>
@@ -105,6 +107,16 @@ void NEP_Parameters::read(const ParameterInput& input)
   }
   if (is_zbl_set) {
     read_zbl_in();
+    const auto problem = nep_zbl_cutoff_error(
+      elements,
+      rc_angular,
+      zbl_rc_outer,
+      use_typewise_cutoff_zbl ? typewise_cutoff_zbl_factor : 0.0f,
+      flexible_zbl ? &zbl_para : nullptr,
+      "angular");
+    if (!problem.empty()) {
+      PRINT_INPUT_ERROR(problem.c_str());
+    }
   }
 }
 
@@ -179,7 +191,12 @@ void NEP_Parameters::read_zbl_in()
     flexible_zbl = false;
   } else {
     flexible_zbl = true;
-    for (int n = 0; n < (num_types * (num_types + 1) / 2) * 10; ++n) {
+    const int count = (num_types * (num_types + 1) / 2) * 10;
+    if (count > static_cast<int>(zbl_para.size())) {
+      fclose(fid_zbl);
+      PRINT_INPUT_ERROR("Flexible ZBL in zbl.in supports at most 10 elements.");
+    }
+    for (int n = 0; n < count; ++n) {
       int count = fscanf(fid_zbl, "%f", &zbl_para[n]);
       PRINT_SCANF_ERROR(count, 1, "Reading error for zbl.in.");
     }

@@ -19,6 +19,15 @@
 #include <string>
 #include <vector>
 
+// Use the cutoff of the neighbor list actually traversed by the ZBL kernel.
+std::string nep_zbl_cutoff_error(
+  const std::vector<std::string>& elements,
+  const std::vector<float>& cutoffs,
+  float outer,
+  float typewise_factor,
+  const std::vector<float>* flexible,
+  const char* list_name);
+
 class NEP_Model_File
 {
 public:
